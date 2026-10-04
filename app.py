@@ -2,6 +2,7 @@ import re
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from supabase import Client, create_client
 
 st.set_page_config(
@@ -223,13 +224,15 @@ if modo == "Operario (Carga de Conteo)":
         # Campos obligatorios SOLO para este formulario. El conteo normal
         # usa sus propios widgets dentro de form_transmision; estos no
         # participan y se descartan en el reset diferido post-transmisión.
+        # Orden de carga: Material -> Etiqueta -> Cantidad. Enter / "Siguiente"
+        # en el teclado salta al campo siguiente (ver script más abajo).
         nc1, nc2, nc3 = st.columns(3)
         with nc1:
             material_no = st.text_input("Material (texto libre, Mandatorio):", key="ne_material").strip()
         with nc2:
-            cantidad_no = st.number_input("Cantidad Física Contada (Solo Enteros):", min_value=0, step=1, value=0, key="ne_cantidad")
-        with nc3:
             etiqueta_no = st.text_input("Número de Etiqueta (Mandatorio):", key="ne_etiqueta").strip()
+        with nc3:
+            cantidad_no = st.number_input("Cantidad Física Contada (Solo Enteros):", min_value=0, step=1, value=0, key="ne_cantidad")
         desc_no = st.text_area("Describa el material hallado:").strip()
         st.info("📸 Tomar foto para documentar y enviar luego a la coordinación de inventario.")
 
@@ -257,6 +260,56 @@ if modo == "Operario (Carga de Conteo)":
                     st.success("✓ Reporte enviado a la nube.")
                 except Exception as e:
                     st.error(f"Error: {e}")
+
+    # Navegación con Enter en "No Encontrado": dentro de un st.form, Enter
+    # envía el formulario; acá se intercepta y se pasa al campo siguiente
+    # (Material -> Etiqueta -> Cantidad -> Descripción).
+    components.html(
+        """
+        <script>
+        const doc = window.parent.document;
+        const ORDEN = [
+            'input[aria-label="Material (texto libre, Mandatorio):"]',
+            'input[aria-label="Número de Etiqueta (Mandatorio):"]',
+            'input[aria-label="Cantidad Física Contada (Solo Enteros):"]',
+            'textarea[aria-label="Describa el material hallado:"]',
+        ];
+        const formNoEncontrado = () => {
+            const material = doc.querySelector(ORDEN[0]);
+            return material ? material.closest('[data-testid="stForm"]') : null;
+        };
+        // Teclado del celular muestra "Siguiente" en lugar de "Ir".
+        const marcarCampos = () => {
+            const form = formNoEncontrado();
+            if (!form) return;
+            ORDEN.slice(0, 3).forEach((sel) => {
+                const el = form.querySelector(sel);
+                if (el) el.setAttribute('enterkeyhint', 'next');
+            });
+        };
+        marcarCampos();
+        if (!window.parent.__navNoEncontrado) {
+            window.parent.__navNoEncontrado = true;
+            new MutationObserver(marcarCampos).observe(doc.body, { childList: true, subtree: true });
+            doc.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' || e.isComposing) return;
+                const form = formNoEncontrado();
+                if (!form || !form.contains(e.target)) return;
+                const idx = ORDEN.slice(0, 3).findIndex((sel) => e.target.matches(sel));
+                if (idx === -1) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const siguiente = form.querySelector(ORDEN[idx + 1]);
+                if (siguiente) {
+                    siguiente.focus();
+                    if (siguiente.select) siguiente.select();
+                }
+            }, true);
+        }
+        </script>
+        """,
+        height=0,
+    )
 
 else:
     # --- MÓDULO SUPERVISOR ---
