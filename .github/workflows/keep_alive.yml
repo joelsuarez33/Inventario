@@ -1,7 +1,8 @@
 name: Supabase keep-alive
+# Sin trigger "schedule": GitHub ya no lo apaga por inactividad del repo.
+# El disparo diario lo hace cron-job.org pegandole directo a Supabase.
+# Este workflow queda como boton manual de prueba (Actions > Run workflow).
 on:
-  schedule:
-    - cron: '0 12 * * *'
   workflow_dispatch:
 jobs:
   ping:
